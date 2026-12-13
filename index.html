@@ -1,0 +1,583 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101c2c">
+<title>Destiny World Alerts</title>
+
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #101c2c;
+  color: white;
+}
+
+header {
+  padding: 15px;
+  background: #172b42;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.logo {
+  font-size: 21px;
+  font-weight: bold;
+  color: #55c7ff;
+}
+
+button, select, input, textarea {
+  padding: 12px;
+  border: none;
+  border-radius: 7px;
+  font-size: 14px;
+}
+
+button {
+  background: #168bd0;
+  color: white;
+  cursor: pointer;
+}
+
+select, input, textarea {
+  background: #30475f;
+  color: white;
+}
+
+#map {
+  height: 55vh;
+  width: 100%;
+  background: #263d56;
+}
+
+.controls {
+  padding: 15px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+.publish {
+  flex: 1;
+  background: #e64c4c;
+}
+
+#alertForm {
+  display: none;
+  padding: 15px;
+  margin: 10px;
+  background: #1c3047;
+  border-radius: 10px;
+}
+
+#alertForm input,
+#alertForm select,
+#alertForm textarea {
+  width: 100%;
+  margin: 6px 0;
+}
+
+#alertForm textarea {
+  min-height: 80px;
+}
+
+.alert-item {
+  background: #1c3047;
+  padding: 12px;
+  margin: 8px 0;
+  border-radius: 8px;
+}
+
+small {
+  color: #a9c4d9;
+}
+
+footer {
+  text-align: center;
+  padding: 15px;
+  color: #91a7bb;
+  font-size: 12px;
+}
+
+.hidden {
+  display: none;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div class="logo">🌍 WORLD ALERTS</div>
+
+  <select id="language" onchange="changeLanguage()">
+    <option value="fr">Français</option>
+    <option value="en">English</option>
+  </select>
+</header>
+
+<div id="map"></div>
+
+<div class="controls">
+  <h2 id="mapTitle">Carte mondiale des alertes</h2>
+
+  <div class="actions">
+    <button class="publish" onclick="showForm()">
+      + Publier une alerte
+    </button>
+
+    <button onclick="showFilters()">
+      Filtres
+    </button>
+  </div>
+
+  <div id="filters" class="hidden">
+    <br>
+    <select id="filterType" onchange="displayAlerts()">
+      <option value="all">Toutes les alertes</option>
+      <option value="earthquake">Séisme</option>
+      <option value="storm">Tempête</option>
+      <option value="snow">Tempête de neige</option>
+      <option value="hurricane">Ouragan</option>
+      <option value="fire">Incendie</option>
+      <option value="ship">Naufrage</option>
+      <option value="war">Guerre</option>
+      <option value="other">Autre</option>
+    </select>
+  </div>
+</div>
+
+<div id="alertForm">
+  <h2 id="formTitle">Publier une alerte</h2>
+
+  <select id="alertType">
+    <option value="earthquake">Séisme / Earthquake</option>
+    <option value="storm">Tempête / Storm</option>
+    <option value="snow">Tempête de neige / Snowstorm</option>
+    <option value="hurricane">Ouragan / Hurricane</option>
+    <option value="fire">Incendie / Fire</option>
+    <option value="ship">Naufrage / Shipwreck</option>
+    <option value="war">Guerre / War</option>
+    <option value="other">Autre / Other</option>
+  </select>
+
+  <input id="alertLocation"
+    placeholder="Lieu ou pays">
+
+  <textarea id="alertDescription"
+    placeholder="Description de l'alerte"></textarea>
+
+  <button onclick="getPosition()">
+    📍 Utiliser ma position GPS
+  </button>
+
+  <p id="coordinates">Position non définie</p>
+
+  <button onclick="publishAlert()">Publier</button>
+  <button onclick="hideForm()" style="background:#596b7c">
+    Annuler
+  </button>
+</div>
+
+<div class="controls">
+  <h2 id="alertsTitle">Alertes publiées</h2>
+  <div id="alertList"></div>
+</div>
+
+<footer>
+  WORLD ALERTS<br>
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
+
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  
+<script>
+
+// LANGUES
+
+const translations = {
+  fr: {
+    map: "Carte mondiale des alertes",
+    alerts: "Alertes publiées",
+    publish: "Publier une alerte",
+    location: "Lieu ou pays",
+    description: "Description de l'alerte",
+    gps: "Utiliser ma position GPS",
+    empty: "Aucune alerte publiée",
+    error: "Remplis tous les champs et définis ta position GPS.",
+    types: {
+      earthquake: "Séisme",
+      storm: "Tempête",
+      snow: "Tempête de neige",
+      hurricane: "Ouragan",
+      fire: "Incendie",
+      ship: "Naufrage",
+      war: "Guerre",
+      other: "Autre"
+    }
+  },
+
+  en: {
+    map: "World alert map",
+    alerts: "Published alerts",
+    publish: "Publish an alert",
+    location: "Location or country",
+    description: "Alert description",
+    gps: "Use my GPS location",
+    empty: "No alerts published",
+    error: "Complete all fields and set your GPS position.",
+    types: {
+      earthquake: "Earthquake",
+      storm: "Storm",
+      snow: "Snowstorm",
+      hurricane: "Hurricane",
+      fire: "Fire",
+      ship: "Shipwreck",
+      war: "War",
+      other: "Other"
+    }
+  }
+};
+
+let lang = "fr";
+let latitude = null;
+let longitude = null;
+let markers = [];
+
+// CARTE MONDIALE
+
+const map = L.map("map", {
+    zoomControl: true,
+    scrollWheelZoom: true,
+    doubleClickZoom: true,
+    touchZoom: true,
+    minZoom: 2,
+    maxZoom: 19
+}).setView([20, 0], 2);
+  
+L.tileLayer(
+  "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+  {
+    attribution: "&copy; OpenStreetMap contributors",
+    maxZoom: 18
+  }
+).addTo(map);
+
+// STOCKAGE LOCAL
+
+let alerts = [];
+
+try {
+  alerts = JSON.parse(
+    localStorage.getItem("worldAlerts") || "[]"
+  );
+
+  if (!Array.isArray(alerts)) alerts = [];
+} catch (error) {
+  alerts = [];
+}
+
+function saveAlerts() {
+  localStorage.setItem(
+    "worldAlerts",
+    JSON.stringify(alerts)
+  );
+}
+
+const alertClusters = L.markerClusterGroup({
+    showCoverageOnHover: false,
+    spiderfyOnMaxZoom: true,
+    disableClusteringAtZoom: 7,
+    maxClusterRadius: function (zoom) {
+        if (zoom <= 2) return 180;
+        if (zoom <= 4) return 120;
+        if (zoom <= 6) return 80;
+        return 50;
+    }
+});
+
+map.addLayer(alertClusters);
+
+// LANGUE
+
+function changeLanguage() {
+  lang = document.getElementById("language").value;
+
+  const t = translations[lang];
+
+  document.documentElement.lang = lang;
+
+  document.getElementById("mapTitle").textContent = t.map;
+  document.getElementById("alertsTitle").textContent = t.alerts;
+  document.getElementById("formTitle").textContent = t.publish;
+  document.getElementById("alertLocation").placeholder = t.location;
+  document.getElementById("alertDescription").placeholder = t.description;
+
+  displayAlerts();
+}
+
+// FORMULAIRE
+
+function showForm() {
+  document.getElementById("alertForm").style.display = "block";
+}
+
+function hideForm() {
+  document.getElementById("alertForm").style.display = "none";
+}
+
+function showFilters() {
+  document.getElementById("filters").classList.toggle("hidden");
+}
+
+// GPS
+
+
+function getPosition() {
+
+  if (!navigator.geolocation) {
+    alert("La géolocalisation n'est pas disponible.");
+    return;
+  }
+
+  navigator.geolocation.getCurrentPosition(
+
+    function(position) {
+
+      latitude = position.coords.latitude;
+      longitude = position.coords.longitude;
+
+      document.getElementById("coordinates").textContent =
+        "Latitude : " + latitude.toFixed(5) +
+        " | Longitude : " + longitude.toFixed(5);
+
+      map.setView([latitude, longitude], 10);
+
+      alert("Position GPS récupérée avec succès !");
+    },
+
+    function(error) {
+      alert("Erreur GPS : " + error.message);
+    },
+
+    {
+      enableHighAccuracy: true,
+      timeout: 15000,
+      maximumAge: 0
+    }
+
+  );
+}
+
+// PUBLICATION
+
+async function publishAlert() {
+  const location = document
+    .getElementById("alertLocation")
+    .value.trim();
+
+  const description = document
+    .getElementById("alertDescription")
+    .value.trim();
+
+  const type = document
+    .getElementById("alertType")
+    .value;
+
+  if (
+    !location ||
+    !description ||
+    latitude === null ||
+    longitude === null
+  ) {
+    alert(translations[lang].error);
+    return;
+  }
+
+  try {
+    // Vérifier la session anonyme
+    let { data: sessionData, error: sessionError } =
+      await supabase.auth.getSession();
+
+    if (sessionError) throw sessionError;
+
+    let user = sessionData.session?.user;
+
+    // Créer une session si nécessaire
+    if (!user) {
+      const { data, error } =
+        await supabase.auth.signInAnonymously();
+
+      if (error) throw error;
+
+      user = data.user;
+    }
+
+    if (!user || !user.is_anonymous) {
+      throw new Error("Session utilisateur anonyme invalide.");
+    }
+
+    // Envoyer l'alerte dans Supabase
+    
+    const { data: savedAlert, error: insertError } =
+      await supabase
+        .from("alerts")
+        .insert({
+          category: type,
+          location: `POINT(${longitude} ${latitude})`,
+          location_label: location,
+          description: description,
+          created_by: user.id
+        })
+        .select()
+        .single();
+
+    if (insertError) throw insertError;
+
+    // Mettre à jour l'affichage local
+    const alertData = {
+      id: savedAlert.id,
+      type: savedAlert.category,
+      location: savedAlert.location_label,
+      description: savedAlert.description,
+      latitude: latitude,
+      longitude: longitude,
+      createdAt: savedAlert.created_at
+    };
+
+    alerts.unshift(alertData);
+
+    saveAlerts();
+
+    document.getElementById("alertLocation").value = "";
+    document.getElementById("alertDescription").value = "";
+
+    latitude = null;
+    longitude = null;
+
+    document.getElementById("coordinates").textContent =
+      "Position non définie";
+
+    hideForm();
+    displayAlerts();
+
+    alert(
+      lang === "fr"
+        ? "Alerte publiée sur WORLD ALERTS !"
+        : "Alert published on WORLD ALERTS!"
+    );
+
+  } catch (error) {
+    console.error("Erreur publication :", error);
+
+    alert(
+      "Erreur Supabase : " + error.message
+    );
+  }
+}
+
+
+// AFFICHAGE DES ALERTES
+  
+function displayAlerts() {
+
+  const list = document.getElementById("alertList");
+  const filter = document.getElementById("filterType").value;
+  const t = translations[lang];
+
+  list.innerHTML = "";
+
+  markers.forEach(marker => map.removeLayer(marker));
+  markers = [];
+
+  const filtered = alerts.filter(item =>
+    filter === "all" || item.type === filter
+  );
+
+  if (filtered.length === 0) {
+    list.textContent = t.empty;
+    return;
+  }
+
+  filtered.forEach(item => {
+
+    const marker = L.marker([
+      item.latitude,
+      item.longitude
+    ]).addTo(map);
+
+    marker.bindPopup(
+      "<b>" + escapeHTML(t.types[item.type]) + "</b><br>" +
+      escapeHTML(item.location) + "<br>" +
+      escapeHTML(item.description)
+    );
+
+    markers.push(marker);
+
+    const div = document.createElement("div");
+    div.className = "alert-item";
+
+    const title = document.createElement("strong");
+    title.textContent = "⚠️ " + t.types[item.type];
+
+    const place = document.createElement("p");
+    place.textContent = item.location;
+
+    const description = document.createElement("p");
+    description.textContent = item.description;
+
+    const date = document.createElement("small");
+
+    date.textContent = new Date(item.createdAt)
+      .toLocaleString(lang === "fr" ? "fr-FR" : "en-US");
+
+    div.append(title, place, description, date);
+
+    div.onclick = function() {
+      map.setView([
+        item.latitude,
+        item.longitude
+      ], 9);
+    };
+
+    list.appendChild(div);
+  });
+}
+
+// PROTECTION DE L'AFFICHAGE
+
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, character => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[character]);
+}
+
+// DÉMARRAGE
+
+
+  
+displayAlerts();
+
+</script>
+
+</body>
+</html>
